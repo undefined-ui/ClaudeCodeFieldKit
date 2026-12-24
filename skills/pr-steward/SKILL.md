@@ -28,7 +28,7 @@ Determine `{owner}/{repo}` from `git remote get-url origin` and inspect the PR v
    `gh api "repos/{owner}/{repo}/pulls/{number}/files" --paginate` (and `git diff origin/{base}...HEAD` locally)
 4. **CI check runs & workflow status**:
    `gh api "repos/{owner}/{repo}/commits/{head_sha}/check-runs"` and `gh api "repos/{owner}/{repo}/commits/{head_sha}/status"`
-   For any failed check run, inspect its job logs via `gh api "repos/{owner}/{repo}/actions/jobs/{job_id}/logs"` (or GitHub MCP).
+   For any failed check run, inspect its job logs via `gh api "repos/{owner}/{repo}/actions/jobs/{job_id}/logs"` (or GitHub MCP). If the log download redirect is blocked by a cloud proxy, fall back to check-run annotations and summary via `gh api "repos/{owner}/{repo}/check-runs/{check_run_id}/annotations"`.
 5. **All review comments & issue comments**:
    - Inline review comments: `gh api "repos/{owner}/{repo}/pulls/{number}/comments" --paginate`
    - Reviews: `gh api "repos/{owner}/{repo}/pulls/{number}/reviews" --paginate`
@@ -56,7 +56,7 @@ For every failing CI check:
 
 ## Step 4 — Address Every Review Comment
 
-Walk through every unresolved review thread:
+Walk through every open review thread *(note: GitHub's REST review-comment endpoints do not expose GraphQL's `isResolved` boolean; in cloud sessions without GraphQL, treat threads without an author reply or follow-up commit addressing them as open, or query thread resolution via connected GitHub MCP tools when available)*:
 - **Valid technical issue or improvement**: Implement the fix cleanly and verify it.
 - **Ambiguous or product-decision comment**: Do not guess blindly — note it clearly for the author with a recommended response.
 - **Comment you respectfully disagree with** (e.g. contradicts `docs/DESIGN.md` or introduces a bug): Prepare a concise, evidence-backed technical reply referencing the exact file or principle.

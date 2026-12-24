@@ -84,24 +84,62 @@ Examples:
   ./install.sh --skills --force
   ./install.sh --uninstall --skills --target ~/code/my-app
 
-Remote one-liner (pin a branch, tag, or commit SHA via CCFK_REF):
-  curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/${CCFK_REF}/install.sh | bash -s -- --all
+Remote one-liner (pass CCFK_REF to bash, not curl, and fetch install.sh from the same ref):
+  curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/main/install.sh | bash -s -- --all
+  curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/v1.0.0/install.sh | CCFK_REF=v1.0.0 bash -s -- --all
 EOF
 }
 
-# Portable SHA-256 helper
+# Portable LF-normalized SHA-256 helper (handles Windows core.autocrlf=true cleanly)
 file_sha256() {
   local path="$1"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "${path}" | awk '{print $1}'
+    tr -d '\r' < "${path}" | sha256sum | awk '{print $1}'
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "${path}" | awk '{print $1}'
+    tr -d '\r' < "${path}" | shasum -a 256 | awk '{print $1}'
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "${path}"
+    python3 -c 'import hashlib,sys; data=open(sys.argv[1],"rb").read().replace(b"\r",b""); print(hashlib.sha256(data).hexdigest())' "${path}"
   else
     log_err "No SHA-256 tool found (need sha256sum, shasum, or python3)."
     exit 1
   fi
+}
+
+# Strict allowlist validator for manifest paths (prevents path traversal / arbitrary deletion)
+is_allowed_ccfk_path() {
+  local mod="$1"
+  local rel="$2"
+  local item
+
+  if [[ -z "${rel}" || "${rel}" == /* || "${rel}" == *".."* || "${rel}" == *"\\"* ]]; then
+    return 1
+  fi
+
+  case "${mod}" in
+    skills)
+      for item in "${CCFK_SKILLS[@]}"; do
+        if [[ "${rel}" == ".claude/skills/${item}/SKILL.md" ]]; then
+          return 0
+        fi
+      done
+      ;;
+    docs)
+      for item in "${CCFK_DOCS[@]}"; do
+        if [[ "${rel}" == "docs/${item}" ]]; then
+          return 0
+        fi
+      done
+      ;;
+    routines)
+      for item in "${CCFK_ROUTINES[@]}"; do
+        if [[ "${rel}" == ".claude/routines/${item}" ]]; then
+          return 0
+        fi
+      done
+      ;;
+  esac
+
+  return 1
 }
 
 # Parsed state
@@ -270,7 +308,9 @@ init_backup_root() {
   if [[ -n "${BACKUP_ROOT}" ]]; then
     return 0
   fi
-  local base_name=".ccfk-backup-$(date +%Y%m%d-%H%M%S)-$$"
+  local ts
+  ts="$(date +%Y%m%d-%H%M%S)"
+  local base_name=".ccfk-backup-${ts}-$$"
   local candidate="${TARGET_DIR}/${base_name}"
   local suffix=1
   while [[ -e "${candidate}" ]]; do
@@ -303,7 +343,7 @@ record_manifest_entry() {
   local tmp_manifest
   tmp_manifest="$(mktemp)"
   if [[ -f "${MANIFEST_PATH}" ]]; then
-    awk -F'\t' -v p="${rel}" '$3 != p { print }' "${MANIFEST_PATH}" > "${tmp_manifest}"
+    tr -d '\r' < "${MANIFEST_PATH}" | awk -F'\t' -v p="${rel}" '$3 != p { print }' > "${tmp_manifest}"
   fi
   printf "%s\t%s\t%s\n" "${sha}" "${mod}" "${rel}" >> "${tmp_manifest}"
   mv "${tmp_manifest}" "${MANIFEST_PATH}"
@@ -333,15 +373,23 @@ SKIPPED_COUNT=0
 BACKED_UP_COUNT=0
 REMOVED_COUNT=0
 MODIFIED_SKIPPED_COUNT=0
+REJECTED_COUNT=0
 
 install_file() {
   local mod="$1"
   local src="$2"
   local rel_dest="$3"
   local dest="${TARGET_DIR}/${rel_dest}"
+  local src_sha
+  src_sha="$(file_sha256 "${src}")"
 
   if [[ -e "${dest}" ]]; then
-    if cmp -s "${src}" "${dest}"; then
+    local dest_sha
+    dest_sha="$(file_sha256 "${dest}")"
+    if [[ "${src_sha}" == "${dest_sha}" ]]; then
+      if [[ $DRY_RUN -eq 0 ]]; then
+        record_manifest_entry "${src_sha}" "${mod}" "${rel_dest}"
+      fi
       log_skip "Unchanged (skipped): ${rel_dest}"
       UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
       return 0
@@ -364,7 +412,7 @@ install_file() {
     backup_existing_file "${rel_dest}"
     BACKED_UP_COUNT=$((BACKED_UP_COUNT + 1))
     cp "${src}" "${dest}"
-    record_manifest_entry "$(file_sha256 "${dest}")" "${mod}" "${rel_dest}"
+    record_manifest_entry "${src_sha}" "${mod}" "${rel_dest}"
     log_ok "Overwrote (backed up original): ${rel_dest}"
     INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
     return 0
@@ -378,14 +426,18 @@ install_file() {
 
   mkdir -p "$(dirname "${dest}")"
   cp "${src}" "${dest}"
-  record_manifest_entry "$(file_sha256 "${dest}")" "${mod}" "${rel_dest}"
+  record_manifest_entry "${src_sha}" "${mod}" "${rel_dest}"
   log_ok "Installed: ${rel_dest}"
   INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
 }
 
-# Handle --uninstall (manifest-tracked, SHA-256 verified, module-scoped)
+# Handle --uninstall (manifest-tracked, allowlist-validated, LF-normalized SHA-256, module-scoped)
 if [[ $DO_UNINSTALL -eq 1 ]]; then
-  log_info "Uninstalling CCFK files from ${TARGET_DIR}$([[ $DRY_RUN -eq 1 ]] && printf ' (dry-run)' || true)..."
+  if [[ $DRY_RUN -eq 1 ]]; then
+    log_info "Uninstalling CCFK files from ${TARGET_DIR} (dry-run)..."
+  else
+    log_info "Uninstalling CCFK files from ${TARGET_DIR}..."
+  fi
 
   if [[ ! -f "${MANIFEST_PATH}" ]]; then
     log_warn "No CCFK manifest found at ${MANIFEST_REL}. Refusing to delete untracked files."
@@ -393,9 +445,20 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
   fi
 
   remaining_manifest="$(mktemp)"
+  total_entries=0
 
   while IFS=$'\t' read -r recorded_sha mod rel_path; do
+    recorded_sha="${recorded_sha%$'\r'}"
+    mod="${mod%$'\r'}"
+    rel_path="${rel_path%$'\r'}"
     [[ -z "${rel_path}" ]] && continue
+    total_entries=$((total_entries + 1))
+
+    if ! is_allowed_ccfk_path "${mod}" "${rel_path}"; then
+      log_warn "Refusing disallowed manifest path (not a known CCFK file): ${rel_path}"
+      REJECTED_COUNT=$((REJECTED_COUNT + 1))
+      continue
+    fi
 
     if ! module_selected "${mod}"; then
       printf "%s\t%s\t%s\n" "${recorded_sha}" "${mod}" "${rel_path}" >> "${remaining_manifest}"
@@ -441,6 +504,9 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
   if [[ $DRY_RUN -eq 0 ]]; then
     if [[ -s "${remaining_manifest}" ]]; then
       mv "${remaining_manifest}" "${MANIFEST_PATH}"
+    elif [[ $total_entries -gt 0 && $REMOVED_COUNT -eq 0 ]]; then
+      rm -f "${remaining_manifest}"
+      log_warn "No tracked files were removed; preserving ${MANIFEST_REL} rather than wiping it."
     else
       rm -f "${remaining_manifest}" "${MANIFEST_PATH}"
     fi
@@ -462,7 +528,11 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
     rm -f "${remaining_manifest}"
   fi
 
-  log_info "Uninstall complete: ${REMOVED_COUNT} file(s) $([[ $DRY_RUN -eq 1 ]] && printf 'would be removed' || printf 'removed'), ${MODIFIED_SKIPPED_COUNT} user-modified skipped. Pre-existing and unrelated files were left untouched."
+  if [[ $DRY_RUN -eq 1 ]]; then
+    log_info "Uninstall dry-run complete: ${REMOVED_COUNT} file(s) would be removed, ${MODIFIED_SKIPPED_COUNT} user-modified skipped, ${REJECTED_COUNT} disallowed path(s) refused."
+  else
+    log_info "Uninstall complete: ${REMOVED_COUNT} file(s) removed, ${MODIFIED_SKIPPED_COUNT} user-modified skipped, ${REJECTED_COUNT} disallowed path(s) refused. Pre-existing and unrelated files were left untouched."
+  fi
   if [[ $BACKUP_USED -eq 1 ]]; then
     log_info "Backed up modified files to: ${BACKUP_NAME}/ (ensure .ccfk-backup-* is in .gitignore)"
   fi
@@ -472,7 +542,11 @@ fi
 # Handle install
 resolve_source_dir
 
-log_info "Installing Claude Code Field Kit into ${TARGET_DIR}$([[ $DRY_RUN -eq 1 ]] && printf ' (dry-run)' || true)..."
+if [[ $DRY_RUN -eq 1 ]]; then
+  log_info "Installing Claude Code Field Kit into ${TARGET_DIR} (dry-run)..."
+else
+  log_info "Installing Claude Code Field Kit into ${TARGET_DIR}..."
+fi
 
 if [[ $DO_SKILLS -eq 1 ]]; then
   for skill in "${CCFK_SKILLS[@]}"; do

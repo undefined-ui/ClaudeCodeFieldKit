@@ -13,7 +13,7 @@ Find feature flags and A/B experiments that have been 100% rolled out or permane
 Never remove operational kill-switches, circuit breakers, billing/plan entitlement gates, active experiments, or any flag whose rollout status is uncertain.
 
 Safety & output rules:
-- Work on a single claude/inline-shipped-flags branch and open at most one Draft PR (keep it reviewable; prioritize the highest-confidence flags). Never push to main or auto-merge.
+- Work on a dated branch claude/inline-shipped-flags-<YYYY-MM-DD> and open at most one Draft PR (keep it reviewable; prioritize the highest-confidence flags). If an open Draft PR from a prior run of this routine already exists, update that branch/PR instead of opening a second one. Never push to main or auto-merge.
 - Run .claude/skills/verify/SKILL.md or the repository's test suite before opening the PR (if neither exists, note that in the PR and keep changes minimal).
 - If no flags meet the >= 30-day high-confidence bar, exit cleanly without opening a PR and list any stale flags (>90 days old) for human review.
 - Document each removed flag, winning path kept, proof (>= 30 days status/commit), and verification output in the Draft PR body.

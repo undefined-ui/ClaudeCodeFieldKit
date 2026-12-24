@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Automated test suite for install.sh (local + simulated curl | bash remote mode)
+# Automated test suite for install.sh (local + simulated curl | bash remote mode + security/CRLF regressions)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -18,7 +18,31 @@ fail() { printf "  ✗ %s\n" "$1" >&2; exit 1; }
 
 assert_eq() {
   local expected="$1" actual="$2" msg="$3"
-  [[ "${expected}" == "${actual}" ]] || fail "${msg} (expected=${expected}, actual=${actual})"
+  if [[ "${expected}" != "${actual}" ]]; then
+    fail "${msg} (expected=${expected}, actual=${actual})"
+  fi
+}
+
+to_file_url() {
+  local path="$1"
+  if command -v cygpath >/dev/null 2>&1; then
+    local win_path
+    win_path="$(cygpath -m "${path}")"
+    printf "file:///%s" "${win_path}"
+  else
+    printf "file://%s" "${path}"
+  fi
+}
+
+sha256_lf() {
+  local path="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    tr -d '\r' < "${path}" | sha256sum | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    tr -d '\r' < "${path}" | shasum -a 256 | awk '{print $1}'
+  else
+    python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read().replace(b"\r",b"")).hexdigest())' "${path}"
+  fi
 }
 
 printf "Running CCFK installer test suite...\n"
@@ -47,30 +71,27 @@ printf "%s" "${skills_out}" | grep -q "/prune-context --audit-only" || fail "Nex
 "${INSTALLER}" --routines --target "${WORK_ROOT}/mod" >/dev/null
 assert_eq "7" "$(find "${WORK_ROOT}/mod/.claude/routines" -name '*.md' | wc -l | tr -d ' ')" "--routines installs 7 files"
 
-# Re-run when everything is unchanged -> 0 installed -> no Next steps
 noop_out="$("${INSTALLER}" --all --target "${WORK_ROOT}/mod")"
 if printf "%s" "${noop_out}" | grep -q "Next steps:"; then
   fail "0 installed files must not print Next steps"
 fi
 pass "2. Modular --skills (6), --docs (3), --routines (7) + tailored Next steps"
 
-# 3. Simulated curl | bash remote tarball mode (--all AND --dry-run + TMP_DIR cleanup)
+# 3. Simulated curl | bash remote tarball mode (--all AND --dry-run + TMP_DIR cleanup; Windows-safe file:// URL)
 TARBALL_STAGE="${WORK_ROOT}/tarball-stage"
 mkdir -p "${TARBALL_STAGE}/ClaudeCodeFieldKit-main"
 cp -R "${REPO_ROOT}/skills" "${REPO_ROOT}/docs" "${REPO_ROOT}/routines" "${TARBALL_STAGE}/ClaudeCodeFieldKit-main/"
 TARBALL_FILE="${WORK_ROOT}/ccfk-test.tar.gz"
 tar -czf "${TARBALL_FILE}" -C "${TARBALL_STAGE}" "ClaudeCodeFieldKit-main"
+TARBALL_URL="$(to_file_url "${TARBALL_FILE}")"
 
 mkdir -p "${WORK_ROOT}/remote-dry" "${WORK_ROOT}/remote-full" "${WORK_ROOT}/remote-tmp"
 
-# Dry-run over piped bash with custom TMPDIR so we can prove TMP_DIR cleanup!
-TMPDIR="${WORK_ROOT}/remote-tmp" CCFK_TARBALL_URL="file://${TARBALL_FILE}"   bash -s -- --all --dry-run --target "${WORK_ROOT}/remote-dry" < "${INSTALLER}" >/dev/null
+TMPDIR="${WORK_ROOT}/remote-tmp" CCFK_TARBALL_URL="${TARBALL_URL}" bash -s -- --all --dry-run --target "${WORK_ROOT}/remote-dry" < "${INSTALLER}" >/dev/null
 assert_eq "0" "$(find "${WORK_ROOT}/remote-dry" -mindepth 1 | wc -l | tr -d ' ')" "remote --dry-run writes 0 files"
 assert_eq "0" "$(find "${WORK_ROOT}/remote-tmp" -mindepth 1 | wc -l | tr -d ' ')" "remote --dry-run cleans up TMP_DIR"
 
-# Full remote install over piped bash
-TMPDIR="${WORK_ROOT}/remote-tmp" CCFK_TARBALL_URL="file://${TARBALL_FILE}"   bash -s -- --all --target "${WORK_ROOT}/remote-full" < "${INSTALLER}" >/dev/null
-# 16 installed files + 1 manifest (.claude/.ccfk-manifest.tsv) = 17 files
+TMPDIR="${WORK_ROOT}/remote-tmp" CCFK_TARBALL_URL="${TARBALL_URL}" bash -s -- --all --target "${WORK_ROOT}/remote-full" < "${INSTALLER}" >/dev/null
 assert_eq "17" "$(find "${WORK_ROOT}/remote-full" -type f | wc -l | tr -d ' ')" "remote --all installs 16 files + manifest"
 assert_eq "0" "$(find "${WORK_ROOT}/remote-tmp" -mindepth 1 | wc -l | tr -d ' ')" "remote --all cleans up TMP_DIR"
 pass "3. Simulated curl | bash remote tarball mode (--dry-run, --all, and TMP_DIR cleanup)"
@@ -123,11 +144,9 @@ pass "6. Module-scoped --uninstall --skills removes only skills"
 mkdir -p "${WORK_ROOT}/force"
 "${INSTALLER}" --docs --target "${WORK_ROOT}/force" >/dev/null
 
-# Identical file with --force should NOT create a backup
 "${INSTALLER}" --docs --force --target "${WORK_ROOT}/force" >/dev/null
 assert_eq "0" "$(find "${WORK_ROOT}/force" -maxdepth 1 -type d -name '.ccfk-backup-*' | wc -l | tr -d ' ')" "Identical files must not create backups"
 
-# Two modified --force runs back-to-back in same second -> 2 distinct backup dirs (different PIDs)
 printf "EDIT_ONE\n" >> "${WORK_ROOT}/force/docs/PRODUCT.md"
 "${INSTALLER}" --docs --force --target "${WORK_ROOT}/force" >/dev/null
 printf "EDIT_TWO\n" >> "${WORK_ROOT}/force/docs/PRODUCT.md"
@@ -136,4 +155,52 @@ bak_count="$(find "${WORK_ROOT}/force" -maxdepth 1 -type d -name '.ccfk-backup-*
 assert_eq "2" "${bak_count}" "Two --force runs must produce 2 distinct backup directories"
 pass "7. Collision-free backups on rapid --force runs + zero backup for identical files"
 
-printf "\nAll 7 installer test groups passed.\n"
+# 8. Path traversal protection in --uninstall (even with matching sha256 AND --force)
+mkdir -p "${WORK_ROOT}/trav-parent/repo"
+printf "DO NOT DELETE ME\n" > "${WORK_ROOT}/trav-parent/victim.txt"
+victim_sha="$(sha256_lf "${WORK_ROOT}/trav-parent/victim.txt")"
+"${INSTALLER}" --docs --target "${WORK_ROOT}/trav-parent/repo" >/dev/null
+printf "%s\tdocs\t../victim.txt\n" "${victim_sha}" >> "${WORK_ROOT}/trav-parent/repo/.claude/.ccfk-manifest.tsv"
+
+"${INSTALLER}" --uninstall --target "${WORK_ROOT}/trav-parent/repo" >/dev/null 2>&1
+[[ -f "${WORK_ROOT}/trav-parent/victim.txt" ]] || fail "Path traversal deleted ../victim.txt without --force!"
+
+# Also verify with --force
+"${INSTALLER}" --docs --target "${WORK_ROOT}/trav-parent/repo" >/dev/null
+printf "%s\tdocs\t../victim.txt\n" "${victim_sha}" >> "${WORK_ROOT}/trav-parent/repo/.claude/.ccfk-manifest.tsv"
+"${INSTALLER}" --uninstall --force --target "${WORK_ROOT}/trav-parent/repo" >/dev/null 2>&1
+[[ -f "${WORK_ROOT}/trav-parent/victim.txt" ]] || fail "Path traversal deleted ../victim.txt with --force!"
+pass "8. Path traversal in manifest refused (with and without --force)"
+
+# 9. Windows CRLF manifest + CRLF installed files cleanly uninstall all 16 files
+mkdir -p "${WORK_ROOT}/crlf"
+"${INSTALLER}" --all --target "${WORK_ROOT}/crlf" >/dev/null
+python3 - "${WORK_ROOT}/crlf" <<'PY'
+import os, sys
+root = sys.argv[1]
+for dp, _, fns in os.walk(root):
+    for fn in fns:
+        p = os.path.join(dp, fn)
+        data = open(p, "rb").read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        open(p, "wb").write(data)
+PY
+
+"${INSTALLER}" --uninstall --target "${WORK_ROOT}/crlf" >/dev/null
+assert_eq "0" "$(find "${WORK_ROOT}/crlf" -type f | wc -l | tr -d ' ')" "CRLF manifest + CRLF files must uninstall cleanly to 0 files"
+pass "9. CRLF-encoded manifest and CRLF-converted files uninstall cleanly"
+
+# 10. Deleted manifest recovery: re-running install.sh --all restores manifest for unchanged files
+mkdir -p "${WORK_ROOT}/recover"
+"${INSTALLER}" --all --target "${WORK_ROOT}/recover" >/dev/null
+rm -f "${WORK_ROOT}/recover/.claude/.ccfk-manifest.tsv"
+[[ ! -f "${WORK_ROOT}/recover/.claude/.ccfk-manifest.tsv" ]] || fail "Manifest should be deleted before recovery test"
+
+"${INSTALLER}" --all --target "${WORK_ROOT}/recover" >/dev/null
+[[ -f "${WORK_ROOT}/recover/.claude/.ccfk-manifest.tsv" ]] || fail "Re-running install.sh --all must restore missing manifest for unchanged files"
+assert_eq "16" "$(wc -l < "${WORK_ROOT}/recover/.claude/.ccfk-manifest.tsv" | tr -d ' ')" "Recovered manifest must have all 16 entries"
+
+"${INSTALLER}" --uninstall --target "${WORK_ROOT}/recover" >/dev/null
+assert_eq "0" "$(find "${WORK_ROOT}/recover" -type f | wc -l | tr -d ' ')" "--uninstall after manifest recovery must remove all 16 files"
+pass "10. Deleted manifest recovered by re-running install.sh --all"
+
+printf "\nAll 10 installer test groups passed.\n"

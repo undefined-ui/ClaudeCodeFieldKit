@@ -7,7 +7,7 @@ argument-hint: "[package-path or scope — defaults to repo root]"
 
 # Verify Bootstrap — Generate a Strict No-Mocks Project `/verify` Skill
 
-Claude Code includes a built-in `/verify` skill that loads a project's custom recipe from `.claude/skills/verify/SKILL.md` (or `<package>/.claude/skills/verify/SKILL.md` in a monorepo). Your job is to discover how to run and test this application **for real**, prove the path live, and write (or tighten) that official project skill so every future `/verify` run has zero mocks and zero guesswork.
+Claude Code includes a built-in `/verify` skill; writing a project recipe at `.claude/skills/verify/SKILL.md` replaces that built-in `/verify` skill with your repository's exact procedure (or `<package>/.claude/skills/verify/SKILL.md` in a monorepo). Your job is to discover how to run and test this application **for real**, prove the path live, and write (or tighten) that official project skill so every future `/verify` run has zero mocks and zero guesswork.
 
 Target scope / package path: `$ARGUMENTS` (default: repository root).
 

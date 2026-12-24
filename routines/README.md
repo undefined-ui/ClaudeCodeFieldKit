@@ -8,7 +8,7 @@ These 6 routine prompts are designed for **Claude Code Scheduled Tasks** (former
 
 ## Prompt Style Note
 
-In his thread, Boris recommends short, exhaustive routine prompts without micromanaging steps. CCFK's prompts follow that **concise, outcome-oriented style (~80–130 words)** while embedding minimal Draft-PR safety rails directly inside each copy-pasteable prompt so unattended cloud runs stay safe out of the box. Once you trust a routine on your repo, feel free to relax any scope caps.
+In his thread, Boris recommends short, exhaustive routine prompts without micromanaging steps. CCFK's prompts follow that **concise, outcome-oriented style (~165–255 words, including embedded safety rules)** while embedding minimal Draft-PR safety rails directly inside each copy-pasteable prompt so unattended cloud runs stay safe out of the box. Once you trust a routine on your repo, feel free to relax any scope caps.
 
 > **Hard enforcement:** Prompts instruct Claude to use Draft PRs on `claude/...` branches and never push to `main` or auto-merge, **but prompt text is guidance, not a security boundary**. Enforce hard limits with **GitHub branch protection** on `main`.
 

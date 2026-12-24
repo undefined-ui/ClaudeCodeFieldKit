@@ -82,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/mai
 curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/main/install.sh | bash -s -- --all --dry-run
 
 # Pin a specific tag or commit SHA via CCFK_REF
-CCFK_REF=v1.0.0 curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/main/install.sh | bash -s -- --all
+curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/v1.0.0/install.sh | CCFK_REF=v1.0.0 bash -s -- --all
 ```
 
 Or clone locally:
@@ -144,7 +144,7 @@ Each template begins with a `<!-- CCFK-TEMPLATE ... -->` marker so `init-princip
 
 ### 3. Six Weekly Cloud Routines (`routines/`)
 
-Concise, outcome-oriented prompts (~80–130 words) for **Claude Code Scheduled Tasks** (`claude.ai/code/routines` or `/schedule`), with Draft-PR safety rules embedded directly inside each copy-pasteable prompt. Enforce hard branch limits via GitHub branch protection. See [`routines/README.md`](./routines/README.md).
+Concise, outcome-oriented prompts (~165–255 words, including embedded safety rules) for **Claude Code Scheduled Tasks** (`claude.ai/code/routines` or `/schedule`), with Draft-PR safety rules embedded directly inside each copy-pasteable prompt. Enforce hard branch limits via GitHub branch protection. See [`routines/README.md`](./routines/README.md).
 
 1. [`01-dead-code-cleanup.md`](./routines/01-dead-code-cleanup.md) — Remove provably unreachable internal code and unused dependencies.
 2. [`02-flaky-tests-root-cause.md`](./routines/02-flaky-tests-root-cause.md) — Diagnose flaky tests from 14 days of CI runs and fix root causes with real stress/repro verification.
