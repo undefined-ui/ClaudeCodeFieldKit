@@ -82,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/mai
 curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/main/install.sh | bash -s -- --all --dry-run
 
 # Pin a specific tag or commit SHA via CCFK_REF
-curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/v1.0.0/install.sh | CCFK_REF=v1.0.0 bash -s -- --all
+curl -fsSL https://raw.githubusercontent.com/undefined-ui/ClaudeCodeFieldKit/v1.0.1/install.sh | CCFK_REF=v1.0.1 bash -s -- --all
 ```
 
 Or clone locally:
@@ -91,6 +91,8 @@ Or clone locally:
 git clone https://github.com/undefined-ui/ClaudeCodeFieldKit.git
 ./ClaudeCodeFieldKit/install.sh --all --target /path/to/your-repo
 ```
+
+**Upgrading:** Re-running `install.sh` (without `--force`) automatically updates unmodified CCFK files whose hash matches `.claude/.ccfk-manifest.tsv` while preserving any files you customized.
 
 **Installer safety guarantees:**
 - Tracks every file it writes in `.claude/.ccfk-manifest.tsv` (SHA-256 + module + path).

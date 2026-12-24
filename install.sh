@@ -86,7 +86,7 @@ Examples:
 
 Remote one-liner (pass CCFK_REF to bash, not curl, and fetch install.sh from the same ref):
   curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/main/install.sh | bash -s -- --all
-  curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/v1.0.0/install.sh | CCFK_REF=v1.0.0 bash -s -- --all
+  curl -fsSL https://raw.githubusercontent.com/${CCFK_REPO}/v1.0.1/install.sh | CCFK_REF=v1.0.1 bash -s -- --all
 EOF
 }
 
@@ -335,6 +335,14 @@ backup_existing_file() {
 }
 
 # Manifest helpers (TSV: sha256 <TAB> module <TAB> relpath)
+get_manifest_sha() {
+  local rel="$1"
+  if [[ ! -f "${MANIFEST_PATH}" ]]; then
+    return 0
+  fi
+  tr -d '\r' < "${MANIFEST_PATH}" | awk -F'\t' -v p="${rel}" '$3 == p { print $1; exit }'
+}
+
 record_manifest_entry() {
   local sha="$1"
   local mod="$2"
@@ -368,6 +376,7 @@ prune_empty_dir() {
 }
 
 INSTALLED_COUNT=0
+UPDATED_COUNT=0
 UNCHANGED_COUNT=0
 SKIPPED_COUNT=0
 BACKED_UP_COUNT=0
@@ -392,6 +401,21 @@ install_file() {
       fi
       log_skip "Unchanged (skipped): ${rel_dest}"
       UNCHANGED_COUNT=$((UNCHANGED_COUNT + 1))
+      return 0
+    fi
+
+    local recorded_sha
+    recorded_sha="$(get_manifest_sha "${rel_dest}")"
+    if [[ -n "${recorded_sha}" && "${dest_sha}" == "${recorded_sha}" ]]; then
+      if [[ $DRY_RUN -eq 1 ]]; then
+        log_ok "[dry-run] Would update: ${rel_dest}"
+        UPDATED_COUNT=$((UPDATED_COUNT + 1))
+        return 0
+      fi
+      cp "${src}" "${dest}"
+      record_manifest_entry "${src_sha}" "${mod}" "${rel_dest}"
+      log_ok "Updated: ${rel_dest}"
+      UPDATED_COUNT=$((UPDATED_COUNT + 1))
       return 0
     fi
 
@@ -445,14 +469,14 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
   fi
 
   remaining_manifest="$(mktemp)"
-  total_entries=0
+  missing_count=0
 
   while IFS=$'\t' read -r recorded_sha mod rel_path; do
     recorded_sha="${recorded_sha%$'\r'}"
     mod="${mod%$'\r'}"
     rel_path="${rel_path%$'\r'}"
     [[ -z "${rel_path}" ]] && continue
-    total_entries=$((total_entries + 1))
+
 
     if ! is_allowed_ccfk_path "${mod}" "${rel_path}"; then
       log_warn "Refusing disallowed manifest path (not a known CCFK file): ${rel_path}"
@@ -467,6 +491,7 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
 
     full_path="${TARGET_DIR}/${rel_path}"
     if [[ ! -f "${full_path}" ]]; then
+      missing_count=$((missing_count + 1))
       continue
     fi
 
@@ -504,9 +529,9 @@ if [[ $DO_UNINSTALL -eq 1 ]]; then
   if [[ $DRY_RUN -eq 0 ]]; then
     if [[ -s "${remaining_manifest}" ]]; then
       mv "${remaining_manifest}" "${MANIFEST_PATH}"
-    elif [[ $total_entries -gt 0 && $REMOVED_COUNT -eq 0 ]]; then
+    elif [[ $REJECTED_COUNT -gt 0 && $REMOVED_COUNT -eq 0 && $missing_count -eq 0 ]]; then
       rm -f "${remaining_manifest}"
-      log_warn "No tracked files were removed; preserving ${MANIFEST_REL} rather than wiping it."
+      log_warn "Manifest contained only disallowed entries; preserving ${MANIFEST_REL} for inspection."
     else
       rm -f "${remaining_manifest}" "${MANIFEST_PATH}"
     fi
@@ -568,9 +593,9 @@ fi
 
 printf "\n"
 if [[ $DRY_RUN -eq 1 ]]; then
-  log_info "Dry-run summary: ${INSTALLED_COUNT} file(s) would be installed, ${UNCHANGED_COUNT} unchanged, ${SKIPPED_COUNT} skipped, ${BACKED_UP_COUNT} backed up."
+  log_info "Dry-run summary: ${INSTALLED_COUNT} file(s) would be installed, ${UPDATED_COUNT} updated, ${UNCHANGED_COUNT} unchanged, ${SKIPPED_COUNT} skipped, ${BACKED_UP_COUNT} backed up."
 else
-  log_info "Done: ${INSTALLED_COUNT} file(s) installed, ${UNCHANGED_COUNT} unchanged, ${SKIPPED_COUNT} skipped."
+  log_info "Done: ${INSTALLED_COUNT} file(s) installed, ${UPDATED_COUNT} updated, ${UNCHANGED_COUNT} unchanged, ${SKIPPED_COUNT} skipped."
   if [[ $BACKUP_USED -eq 1 ]]; then
     log_info "Original overwritten files backed up to: ${BACKUP_NAME}/ (add .ccfk-backup-* to .gitignore so backups are not committed)"
   fi

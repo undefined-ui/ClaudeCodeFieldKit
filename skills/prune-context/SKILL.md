@@ -64,7 +64,7 @@ If `$ARGUMENTS` contains `--audit-only`, **stop here** and do not modify any fil
 ## Step 4 — Back Up & Apply (Only After User Confirmation)
 
 Ask the user to confirm which actions to apply. Once confirmed:
-1. Create a timestamped backup directory `.ccfk-backup-<YYYYMMDD-HHMMSS>/` (remind the user to keep `.ccfk-backup-*` in `.gitignore`) and copy every file you plan to edit or delete into it first.
+1. Create a timestamped backup directory `.ccfk-backup-<YYYYMMDD-HHMMSS>-<pid>/` (remind the user to keep `.ccfk-backup-*` in `.gitignore`) and copy every file you plan to edit or delete into it first.
 2. Move durable principles into `docs/PRODUCT.md`, `docs/DESIGN.md`, or `docs/SECURITY.md` (replacing starter `CCFK-TEMPLATE` placeholders if present, or merging with real existing content).
 3. Rewrite `CLAUDE.md` to be ruthlessly concise — or remove it if zero repo-specific rules remain.
 4. For MCP changes, edit only project-scoped `.mcp.json` / `.claude/settings.json` as approved; never silently modify user-global configs without explicit approval.

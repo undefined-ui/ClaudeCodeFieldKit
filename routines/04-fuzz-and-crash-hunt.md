@@ -8,7 +8,7 @@
 ## Prompt (Copy & Paste)
 
 ```text
-Hunt for real unhandled exceptions, panics, hangs, and boundary bugs on high-risk input surfaces (parsers, validators, decoders, serializers, public API/CLI boundaries) informed by docs/SECURITY.md (skip if it still contains the CCFK-TEMPLATE marker) and recent commits. Run all fuzzing and property/boundary tests strictly offline in isolated local sandboxes — never send fuzz traffic to production or external APIs.
+Hunt for real unhandled exceptions, panics, hangs, and boundary bugs on high-risk input surfaces (parsers, validators, decoders, serializers, public API/CLI boundaries) informed by docs/SECURITY.md (skip docs/SECURITY.md if it still contains the CCFK-TEMPLATE marker) and recent commits. Run all fuzzing and property/boundary tests strictly offline in isolated local sandboxes — never send fuzz traffic to production or external APIs.
 
 For every genuine non-security crash or bug: minimize the reproducer, add a permanent regression test, and implement a clean root-cause fix.
 

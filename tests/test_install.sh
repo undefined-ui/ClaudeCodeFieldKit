@@ -175,15 +175,10 @@ pass "8. Path traversal in manifest refused (with and without --force)"
 # 9. Windows CRLF manifest + CRLF installed files cleanly uninstall all 16 files
 mkdir -p "${WORK_ROOT}/crlf"
 "${INSTALLER}" --all --target "${WORK_ROOT}/crlf" >/dev/null
-python3 - "${WORK_ROOT}/crlf" <<'PY'
-import os, sys
-root = sys.argv[1]
-for dp, _, fns in os.walk(root):
-    for fn in fns:
-        p = os.path.join(dp, fn)
-        data = open(p, "rb").read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-        open(p, "wb").write(data)
-PY
+while IFS= read -r fpath; do
+  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "${fpath}" > "${fpath}.crlf"
+  mv "${fpath}.crlf" "${fpath}"
+done < <(find "${WORK_ROOT}/crlf" -type f)
 
 "${INSTALLER}" --uninstall --target "${WORK_ROOT}/crlf" >/dev/null
 assert_eq "0" "$(find "${WORK_ROOT}/crlf" -type f | wc -l | tr -d ' ')" "CRLF manifest + CRLF files must uninstall cleanly to 0 files"
@@ -203,4 +198,31 @@ assert_eq "16" "$(wc -l < "${WORK_ROOT}/recover/.claude/.ccfk-manifest.tsv" | tr
 assert_eq "0" "$(find "${WORK_ROOT}/recover" -type f | wc -l | tr -d ' ')" "--uninstall after manifest recovery must remove all 16 files"
 pass "10. Deleted manifest recovered by re-running install.sh --all"
 
-printf "\nAll 10 installer test groups passed.\n"
+# 11. Clean upgrade without --force (updates unmodified older CCFK files, skips user edits) + manual delete cleans manifest
+mkdir -p "${WORK_ROOT}/upgrade"
+"${INSTALLER}" --docs --target "${WORK_ROOT}/upgrade" >/dev/null
+
+# Simulate an unmodified older CCFK version of PRODUCT.md (file + manifest hash match old version)
+printf "OLD_CCFK_PRODUCT_V100\n" > "${WORK_ROOT}/upgrade/docs/PRODUCT.md"
+old_prod_sha="$(sha256_lf "${WORK_ROOT}/upgrade/docs/PRODUCT.md")"
+awk -F'\t' -v s="${old_prod_sha}" 'BEGIN{OFS="\t"} $3=="docs/PRODUCT.md"{$1=s} {print}' \
+  "${WORK_ROOT}/upgrade/.claude/.ccfk-manifest.tsv" > "${WORK_ROOT}/upgrade/.claude/.ccfk-manifest.tsv.tmp"
+mv "${WORK_ROOT}/upgrade/.claude/.ccfk-manifest.tsv.tmp" "${WORK_ROOT}/upgrade/.claude/.ccfk-manifest.tsv"
+
+# Simulate a real user edit on DESIGN.md (manifest still has original hash, file changed)
+printf "\nREAL_USER_EDIT\n" >> "${WORK_ROOT}/upgrade/docs/DESIGN.md"
+
+# Upgrade without --force: PRODUCT.md updates cleanly, DESIGN.md is skipped & preserved
+"${INSTALLER}" --docs --target "${WORK_ROOT}/upgrade" >/dev/null
+if grep -q "OLD_CCFK_PRODUCT_V100" "${WORK_ROOT}/upgrade/docs/PRODUCT.md"; then
+  fail "Unmodified older CCFK file PRODUCT.md was not upgraded without --force"
+fi
+grep -q "REAL_USER_EDIT" "${WORK_ROOT}/upgrade/docs/DESIGN.md" || fail "User-edited DESIGN.md was overwritten without --force!"
+
+# Manually delete all tracked files -> --uninstall should cleanly remove the stale manifest
+rm -rf "${WORK_ROOT}/upgrade/docs"
+"${INSTALLER}" --uninstall --target "${WORK_ROOT}/upgrade" >/dev/null
+[[ ! -f "${WORK_ROOT}/upgrade/.claude/.ccfk-manifest.tsv" ]] || fail "Stale manifest should be removed when all tracked files were manually deleted"
+pass "11. Clean upgrade without --force + stale manifest cleanup after manual deletion"
+
+printf "\nAll 11 installer test groups passed.\n"
