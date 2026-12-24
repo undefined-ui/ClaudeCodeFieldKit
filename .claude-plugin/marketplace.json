@@ -1,0 +1,26 @@
+{
+  "name": "claude-code-field-kit",
+  "description": "Claude Code Field Kit (CCFK) — verification-first skills, repo principle templates, and weekly cloud routine prompts inspired by Boris Cherny's Claude Code workflow.",
+  "owner": {
+    "name": "Yaroslav Rudenko",
+    "url": "https://github.com/undefined-ui"
+  },
+  "plugins": [
+    {
+      "name": "ccfk",
+      "displayName": "Claude Code Field Kit (CCFK)",
+      "source": "./",
+      "description": "Six battle-tested Claude Code skills (verify, prune-context, init-principles, optimize-target, pr-steward, explain-codebase) for verification-first engineering.",
+      "category": "workflow",
+      "tags": [
+        "claude-code",
+        "skills",
+        "verify",
+        "e2e",
+        "routines",
+        "pr-review",
+        "optimization"
+      ]
+    }
+  ]
+}

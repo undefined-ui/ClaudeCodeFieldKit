@@ -1,0 +1,22 @@
+{
+  "name": "ccfk",
+  "displayName": "Claude Code Field Kit (CCFK)",
+  "version": "1.0.0",
+  "description": "Verification-first Claude Code skills, repository principle docs, and weekly cloud routines. Unofficial starter kit inspired by Boris Cherny's December 2026 workflow.",
+  "author": {
+    "name": "Yaroslav Rudenko",
+    "url": "https://x.com/undefinedKi"
+  },
+  "homepage": "https://github.com/undefined-ui/ClaudeCodeFieldKit",
+  "repository": "https://github.com/undefined-ui/ClaudeCodeFieldKit",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "skills",
+    "verification",
+    "routines",
+    "scheduled-tasks",
+    "workflow",
+    "developer-tools"
+  ]
+}
