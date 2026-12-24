@@ -10,7 +10,7 @@
       "name": "ccfk",
       "displayName": "Claude Code Field Kit (CCFK)",
       "source": "./",
-      "description": "Six battle-tested Claude Code skills (verify, prune-context, init-principles, optimize-target, pr-steward, explain-codebase) for verification-first engineering.",
+      "description": "Six Claude Code skills (verify-bootstrap, prune-context, init-principles, optimize-target, pr-steward, explain-codebase) for verification-first engineering.",
       "category": "workflow",
       "tags": [
         "claude-code",

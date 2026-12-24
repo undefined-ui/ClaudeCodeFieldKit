@@ -7,7 +7,7 @@ argument-hint: "[subsystem, directory, or flow to explain — defaults to whole 
 
 # Explain Codebase — Interactive Single-File HTML Architecture Explorer
 
-Your goal is to turn an unfamiliar repository (or subsystem) into a **clear, accurate, self-contained interactive HTML artifact** that a developer can open in any browser to understand how the system actually works in 5 minutes.
+Your goal is to turn an unfamiliar repository (or subsystem) into a **clear, accurate, self-contained interactive HTML artifact** that a developer can open in any browser to understand how the system actually works.
 
 Focus scope: `$ARGUMENTS` (if empty, cover the whole repository from entry points to persistence).
 
@@ -18,7 +18,7 @@ Focus scope: `$ARGUMENTS` (if empty, cover the whole repository from entry point
 Read the actual source code before designing a single diagram:
 1. Identify the entry points (HTTP servers, CLI main, cron/workers, UI roots, event consumers).
 2. Map the **5–10 core modules/components** and their real responsibilities.
-3. Trace **2–4 primary end-to-end flows** step by step (e.g. "Incoming API request -> auth -> service -> DB -> response", or "User click -> state update -> API -> optimistic UI"), recording exact **file paths and line numbers** for each hop.
+3. Trace **2–4 primary end-to-end flows** step by step (e.g. incoming API request -> auth -> service -> DB -> response), recording exact **file paths and line numbers** for each hop.
 4. Identify external dependencies (databases, queues, third-party APIs, caches, env vars).
 5. Surface **real gotchas and non-obvious invariants** (hidden coupling, implicit ordering, tricky state machines, legacy paths to avoid).
 
@@ -41,13 +41,16 @@ Create `.claude/artifacts/` if it does not exist, and save the file to:
 ## Step 3 — Verify the Artifact
 
 Before finishing:
-1. Check that the HTML file has valid structure, balanced tags, and zero syntax errors in its inline `<script>` (validate the extracted JS syntax with `node --check` if Node is available, or verify cleanly).
+1. Check that the HTML file has valid structure, balanced tags, and zero syntax errors in its inline `<script>` (validate extracted JS with `node --check` if Node is available).
 2. Confirm every referenced file path exists in the repository.
-3. Ensure `.claude/artifacts/` is listed in `.gitignore` (or remind the user not to commit local exploration artifacts unless they want to).
+3. Ensure `.claude/artifacts/` is listed in `.gitignore` (or remind the user not to commit local exploration artifacts unless they intentionally want to).
 
-## Step 4 — Report Back
+## Step 4 — Report Back (Local & Cloud Sessions)
 
 Give the user:
-- The exact path to the generated HTML file (and how to open it: `open <path>` on macOS / `xdg-open <path>` on Linux).
-- A crisp 5-bullet architectural summary of what you mapped.
-- The top 2–3 gotchas worth knowing immediately.
+- The exact path to the generated HTML file and how to open it locally:
+  - **macOS**: `open <path>`
+  - **Linux**: `xdg-open <path>`
+  - **Windows (PowerShell / cmd)**: `start <path>`
+- **If running in a cloud session**: explicitly note that `.claude/artifacts/` lives inside the remote cloud VM and is gitignored (so it will not appear in a PR automatically). Provide a crisp inline architectural summary right in chat and offer to save the HTML file to a user-specified tracked path (e.g. `docs/architecture-map.html`) if they want to download or review it via a branch/PR.
+- A crisp 5-bullet architectural summary of what you mapped and the top 2–3 gotchas worth knowing immediately.

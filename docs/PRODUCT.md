@@ -1,28 +1,29 @@
+<!-- CCFK-TEMPLATE: Uninitialized starter template. Run /init-principles to replace with your project's real principles. -->
 # Product Principles
 
 <!--
   PURPOSE: Keep this file in your repository so every engineer, Claude Code
-  session, PR review, and scheduled routine makes the same product tradeoffs.
-  Tip: Run /init-principles (or /ccfk:init-principles) to auto-generate a
-  repo-specific version from your codebase and 5 quick questions.
+  session, PR review, and scheduled task makes the same product tradeoffs.
+  Run /init-principles (or /ccfk:init-principles) to replace this template
+  with principles grounded in your real codebase.
 
   WHAT BELONGS HERE: Target user, core outcome, prioritized tradeoffs,
   explicit non-goals, and concrete quality bars.
-  WHAT DOES NOT BELONG HERE: Sprint tasks, marketing copy, or coding style rules.
+  WHAT DOES NOT BELONG HERE: Sprint tasks, marketing copy, or linter rules.
 -->
 
 ## 1. Core User & Job To Be Done
 - **Primary user**: _Who relies on this software every day? (e.g., backend engineers debugging CI, SMB finance teams closing monthly books)_
 - **Core job**: _What concrete outcome must succeed effortlessly every time?_
-- **Secondary users** (if any): _Admins, integrators, API consumers — note where primary user wins when needs conflict._
+- **Secondary users** (if any): _Admins, integrators, API consumers — note where the primary user wins when needs conflict._
 
 ## 2. Prioritized Product Principles
 <!-- Write principles as tie-breakers: "Prefer X over Y when Z." -->
-1. **Correctness over speed of delivery**: Never ship a silent data corruption or misleading success state to hit a deadline.
+1. **Correctness over speed of delivery**: Never ship silent data corruption or a misleading success state to hit a deadline.
 2. **Default to zero configuration**: Smart defaults must work out of the box; expose knobs only when a real user workflow requires them.
 3. **Fast, reversible feedback loops**: Prefer clear error messages with an immediate recovery action over opaque failures.
-4. **Add your repo-specific principle #4**: _Replace with the tradeoff your team debates most often._
-5. **Add your repo-specific principle #5**: _Replace with your core differentiator._
+4. **Repo-specific principle #4**: _Replace with the tradeoff your team debates most often._
+5. **Repo-specific principle #5**: _Replace with your core differentiator._
 
 ## 3. Explicit Non-Goals
 <!-- Listing what you will NOT build prevents scope creep in both human and AI PRs. -->
@@ -45,4 +46,4 @@
 Before shipping a feature or fix, verify:
 - [ ] It directly improves the core user's job-to-be-done without violating any non-goal.
 - [ ] Edge cases (empty state, invalid input, retry/timeout) behave predictably.
-- [ ] It passes full end-to-end verification (`.claude/skills/verify-project/SKILL.md`).
+- [ ] It passes end-to-end verification (`.claude/skills/verify/SKILL.md` / `/verify`).

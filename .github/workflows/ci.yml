@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax & lint
+        run: |
+          bash -n install.sh
+          bash -n tests/test_install.sh
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck install.sh tests/test_install.sh
+          fi
+
+      - name: Run installer test suite
+        run: ./tests/test_install.sh
+
+      - name: Validate JSON manifests, SKILL.md frontmatter, and Markdown links
+        run: |
+          python3 - <<'PY'
+          import json, os, re, yaml
+
+          root = "."
+
+          # 1. JSON manifests + icon existence
+          with open(".claude-plugin/plugin.json", encoding="utf-8") as fh:
+              pj = json.load(fh)
+          with open(".claude-plugin/marketplace.json", encoding="utf-8") as fh:
+              mj = json.load(fh)
+
+          assert re.match(r"^[a-z0-9][a-z0-9._-]*$", pj["name"])
+          assert re.match(r"^[a-z0-9][a-z0-9._-]*$", mj["name"])
+          assert "version" not in mj["plugins"][0], "Omit version in marketplace entry when plugin.json sets it"
+          assert mj["plugins"][0]["name"] == pj["name"]
+          assert mj["plugins"][0]["source"] == "./"
+          if "icon" in pj:
+              assert os.path.isfile(pj["icon"]), f"Missing plugin icon: {pj['icon']}"
+
+          # 2. SKILL.md frontmatter
+          allowed_keys = {
+              "name", "description", "when_to_use", "argument-hint", "arguments",
+              "disable-model-invocation", "user-invocable", "allowed-tools",
+              "disallowed-tools", "model", "effort", "context", "agent",
+              "background", "hooks", "paths", "shell",
+          }
+          skills_dir = os.path.join(root, "skills")
+          for skill in sorted(os.listdir(skills_dir)):
+              path = os.path.join(skills_dir, skill, "SKILL.md")
+              with open(path, encoding="utf-8") as fh:
+                  lines = fh.read().splitlines()
+              assert lines[0].strip() == "---", f"{path}: line 1 must be ---"
+              end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+              fm = yaml.safe_load("\n".join(lines[1:end]))
+              assert isinstance(fm, dict)
+              assert not (set(fm.keys()) - allowed_keys), f"{path}: unknown keys"
+              assert fm.get("name") == skill, f"{path}: name mismatch"
+              desc = fm.get("description", "")
+              wtu = fm.get("when_to_use", "")
+              assert desc and len(desc) + len(wtu) < 1536
+              assert "<" not in desc and ">" not in desc
+              assert "<" not in wtu and ">" not in wtu
+              if fm.get("disable-model-invocation") is True:
+                  assert "when_to_use" not in fm, f"{path}: when_to_use has no effect with disable-model-invocation: true"
+
+          # 3. Relative Markdown links
+          link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+          checked = 0
+          for dirpath, _, filenames in os.walk(root):
+              if ".git" in dirpath:
+                  continue
+              for fn in filenames:
+                  if not fn.endswith(".md"):
+                      continue
+                  mf = os.path.join(dirpath, fn)
+                  with open(mf, encoding="utf-8") as fh:
+                      text = fh.read()
+                  for target in link_re.findall(text):
+                      if target.startswith(("http://", "https://", "mailto:", "#")):
+                          continue
+                      clean = target.split("#", 1)[0]
+                      resolved = os.path.normpath(os.path.join(os.path.dirname(mf), clean))
+                      assert os.path.exists(resolved), f"Broken link in {mf}: {target}"
+                      checked += 1
+          assert checked > 20, f"Unexpectedly few links checked: {checked}"
+          print(f"All CI checks passed ({checked} relative Markdown links verified).")
+          PY
